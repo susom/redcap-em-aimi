@@ -23,7 +23,10 @@ $UI_title               = !empty($current_info) ? $current_info["name"] : "Model
 $UI_subtitle            = !empty($current_info) ? $current_info["description"] : "Model Description Info Missing";
 
 //Should be including recap_config.js, if not exist or new model active, will need to create new
-$selected_model         = array_key_exists("config_js", $current) ? $module->getUrl("endpoints/passthrough.php?em_setting=config_js", true, true) : null;
+//A model that was activated before the files were verified has to be activated once more: its script is not served
+$needs_activation       = !empty($current) && !$module->hasVerifiedConfigCache($current);
+$can_manage             = $module->userCanManageModels();
+$selected_model         = !$needs_activation && array_key_exists("config_js", $current) ? $module->getUrl("endpoints/passthrough.php?em_setting=config_js", true, true) : null;
 
 $css_sources = [
     "https://use.fontawesome.com/releases/v5.8.2/css/all.css",
@@ -45,7 +48,7 @@ $exclude    = array($complete["field_name"]);
 $rcjs_renderer_config = [
     'exclude_fields'   => array($exclude)
    ,'readonly'         => array("record_id", "base64_image", "model_results", "model_config", "model_top_predictions","model_prediction_time")
-   ,'metadata'         => $metadata
+   ,'metadata'         => array_filter($metadata, function ($field) use ($module) { return $module->userCanEditForm($field['form_name']); })
 ];
 $fields_in_project          = array_keys($metadata);
 
@@ -70,10 +73,18 @@ foreach($js_sources as $js){
     //CURRENT MODEL DETAILS
     var _alias              = <?= json_encode($active_alias, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
-    //ACTIVATE NEW SAVED MODELS
-    function applyActiveConfig(alias, loading){
+    function showLoadProblem(err){
+        console.log(err);
+        $('.loading_saved_model, .model-progress-bar').hide();
+        $('.activate_model').removeClass('loading');
+        $('#reactivate').prop('disabled', false).find('i').attr('hidden', true);
+        $('#model_problem').text((err.responseJSON && err.responseJSON.error) || 'The model could not be loaded. Please try again.').show();
+    }
+
+    //PUT THE FILES OF THE ACTIVE MODEL BACK (every project user), OR ACTIVATE A MODEL (project design rights)
+    function applyActiveConfig(alias, loading, type){
         let payload = {
-            'type'  : 'applyConfig',
+            'type'  : type || 'applyConfig',
             'alias' : alias,
             'aimi_csrf_token' : aimi_csrf_token
         };
@@ -93,7 +104,8 @@ foreach($js_sources as $js){
                 location.href = redirect_url;
             }, 2000);
         }).fail(function(err){
-            console.log(err);
+            sessionStorage.removeItem('session_cache_model');
+            showLoadProblem(err);
         });
     }
 </script>
@@ -287,6 +299,19 @@ foreach($js_sources as $js){
                     <h5>Go to <a href='<?=$url_configmodel?>'>Select & Activate Model</a> to save a pre-trained model*.</h5>
                 </div>
             <?php
+            }elseif(!$selected_model){
+            ?>
+                <div class="alert alert-warning my-4">
+                    <?php if($can_manage && $needs_activation){ ?>
+                        <p>The active model has to be activated once more after a module update.</p>
+                        <button type="button" class="btn btn-primary" id="reactivate">Activate again <i class="fas fa-spinner fa-pulse" hidden></i></button>
+                    <?php }elseif($can_manage){ ?>
+                        No model is active. Choose one in <a href='<?=$url_configmodel?>'>Select & Activate Model</a>.
+                    <?php }else{ ?>
+                        No model is ready to use. Please ask a user with project design rights to activate one.
+                    <?php } ?>
+                </div>
+            <?php
             }else{
             ?>
                 <div class="progress mb-2 model-progress-bar" style="">
@@ -296,6 +321,7 @@ foreach($js_sources as $js){
             <?php
                 }
             ?>
+            <div id="model_problem" class="alert alert-danger my-4" role="alert" style="display:none"></div>
         </div>
         <?php
             if($selected_model){
@@ -408,6 +434,11 @@ foreach($js_sources as $js){
             //form inits disabled
             RCForm.enableForm();
             RCForm.clearForm();
+        });
+
+        $("#reactivate").click(function(){
+            $(this).prop("disabled", true).find("i").removeAttr("hidden");
+            applyActiveConfig(_alias);
         });
 
         //ACTIAVTE DIFFERENT MODEL ON SELECT

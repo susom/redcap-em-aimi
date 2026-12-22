@@ -18,24 +18,20 @@ if (empty($project_id) || !defined('PROJECT_ID') || (int)PROJECT_ID !== (int)$pr
     exit;
 }
 
-$is_super_user = defined('SUPER_USER') && SUPER_USER;
-if (!$is_super_user) {
-    if (!defined('USERID') || empty(USERID)) {
-        http_response_code(403);
-        echo json_encode(['error' => 'Authentication required']);
-        exit;
-    }
-    global $user_rights;
-    $has_design = !empty($user_rights['design']);
-    if (!$has_design && class_exists('\REDCap') && method_exists('\REDCap', 'getUserRights')) {
-        $rights = \REDCap::getUserRights(USERID);
-        $has_design = !empty($rights[USERID]['design']);
-    }
-    if (!$has_design) {
-        http_response_code(403);
-        echo json_encode(['error' => 'Project design rights required']);
-        exit;
-    }
+if (!defined('USERID') || empty(USERID)) {
+    http_response_code(403);
+    echo json_encode(['error' => 'Authentication required']);
+    exit;
+}
+
+$type = isset($_POST['type']) && is_string($_POST['type']) ? $_POST['type'] : '';
+
+// Running the active model and saving its result is for every project user (saveRecord checks the form rights itself).
+// Everything else manages models and needs project design rights.
+if (!in_array($type, ['loadActive', 'saveRecord'], true) && !$module->userCanManageModels()) {
+    http_response_code(403);
+    echo json_encode(['error' => 'Project design rights required']);
+    exit;
 }
 
 $csrf_token = $_POST['aimi_csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
@@ -45,8 +41,6 @@ if (!is_string($csrf_token) || $csrf_token === '') {
     exit;
 }
 \System::forceCsrfTokenCheck($csrf_token);
-
-$type = isset($_POST['type']) && is_string($_POST['type']) ? $_POST['type'] : '';
 
 switch ($type) {
     case 'fetchVersions':
@@ -123,6 +117,15 @@ switch ($type) {
         $redirect_url = $module->getUrl("pages/aimi.php");
         echo json_encode($redirect_url);
         break;
+    case 'loadActive':
+        // Puts the files of the model that is already active back in place. Changes nothing else.
+        if (!$module->restoreActiveModel()) {
+            http_response_code(409);
+            echo json_encode(['error' => 'The active model has to be activated again by a user with project design rights.']);
+            exit;
+        }
+        echo json_encode($module->getUrl("pages/aimi.php"));
+        break;
     case 'clearTempFiles':
         $ret = $module->clearTempFiles();
         echo json_encode($ret);
@@ -142,6 +145,12 @@ switch ($type) {
         if ($fields === null) {
             http_response_code(400);
             echo json_encode(['error' => 'Invalid fields']);
+            exit;
+        }
+        $problem = $module->prepareRecordSave($fields);
+        if ($problem !== '') {
+            http_response_code(403);
+            echo json_encode(['error' => $problem]);
             exit;
         }
         $result = $module->saveData($fields);

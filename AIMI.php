@@ -618,6 +618,122 @@ class AIMI extends \ExternalModules\AbstractExternalModule {
         }
     }
 
+    /**
+     * Put the stored files of the active model back in REDCap's temp folder, which is emptied regularly.
+     * Uses only files that were verified when the model was activated: no download, and the active model stays the same.
+     * @return bool
+     */
+    public function restoreActiveModel()
+    {
+        $alias = $this->getProjectSetting('active_alias');
+        $aliases = $this->getProjectSetting('aliases');
+        $entry = is_string($alias) && is_array($aliases) ? ($aliases[$alias] ?? null) : null;
+        if (!$this->hasVerifiedConfigCache($entry) || empty($entry['shard_edocs'])) {
+            return false;
+        }
+        // Someone else may be loading the model right now: do not replace files that are still there.
+        return $this->activeFilesPresent($entry)
+            || $this->applyConfig($entry['url'] ?? null, $entry['info'] ?? null, $alias) === true;
+    }
+
+    private function activeFilesPresent(array $entry)
+    {
+        $paths = $entry['model_json']['weightsManifest'][0]['paths'] ?? null;
+        if (!is_array($paths) || count($paths) !== count($entry['shard_edocs'])) {
+            return false;
+        }
+        foreach ($paths as $path) {
+            parse_str((string) parse_url((string) $path, PHP_URL_QUERY), $query);
+            $name = is_string($query['shard'] ?? null) ? basename($query['shard']) : '';
+            $file = $name === '' ? false : $this->getSafePath($name, APP_PATH_TEMP);
+            if (!$file || !is_file($file)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function currentUserRights()
+    {
+        $user = defined('USERID') ? USERID : '';
+        $rights = $user === '' ? [] : \REDCap::getUserRights($user);
+        return $rights[$user] ?? [];
+    }
+
+    private function isSuper()
+    {
+        return defined('SUPER_USER') && SUPER_USER;
+    }
+
+    /** Unique name of the current user's Data Access Group, or '' */
+    public function currentUserGroup()
+    {
+        $group = $this->isSuper() ? null : ($this->currentUserRights()['group_id'] ?? null);
+        return $group ? (string) \REDCap::getGroupNames(true, $group) : '';
+    }
+
+    public function userCanManageModels()
+    {
+        return $this->isSuper() || !empty($this->currentUserRights()['design']);
+    }
+
+    /** View & edit right on a form. REDCap stores 130 and up for it since the per-form delete right exists, and 1 or 3 before. */
+    public function userCanEditForm($form)
+    {
+        if ($this->isSuper()) {
+            return true;
+        }
+        $right = $this->currentUserRights()['forms'][$form] ?? '';
+        return method_exists('\UserRights', 'hasDataViewingRights')
+            ? \UserRights::hasDataViewingRights($right, 'view-edit')
+            : in_array((string) $right, ['1', '3'], true);
+    }
+
+    /**
+     * Check that the user may save these fields. Blank fields of forms the user cannot edit are left out.
+     * @param array $fields rows of name and value
+     * @return string the problem, or '' when the save may go ahead
+     */
+    public function prepareRecordSave(array &$fields)
+    {
+        global $Proj;
+        $keep = [];
+        $record = null;
+        foreach ($fields as $field) {
+            $name = is_array($field) && is_string($field['name'] ?? null) ? $field['name'] : '';
+            $value = is_array($field) && is_scalar($field['value'] ?? '') ? (string) ($field['value'] ?? '') : '';
+            if ($name === $Proj->table_pk) {
+                $record = $value;
+                $keep[] = ['name' => $name, 'value' => $value];
+                continue;
+            }
+            $form = $Proj->metadata[explode('___', $name)[0]]['form_name'] ?? null;
+            if ($form === null) {
+                continue;
+            }
+            if ($this->userCanEditForm($form)) {
+                $keep[] = ['name' => $name, 'value' => $value];
+            } elseif ($value !== '') {
+                return 'You do not have edit rights for the form of "' . $name . '".';
+            }
+        }
+        if (!$this->userCanEditForm($Proj->firstForm)) {
+            return 'You do not have edit rights for the form that holds the results.';
+        }
+        if (!$this->isSuper()) {
+            $rights = $this->currentUserRights();
+            if ($record === null || $record === '' || !\Records::recordExists($this->getProjectId(), $record)) {
+                if (empty($rights['record_create'])) {
+                    return 'You do not have the right to create records.';
+                }
+            } elseif (!empty($rights['group_id']) && (string) \Records::getRecordGroupId($this->getProjectId(), $record) !== (string) $rights['group_id']) {
+                return 'This record is not in your Data Access Group.';
+            }
+        }
+        $fields = $keep;
+        return '';
+    }
+
     public function clearTempFiles(){
         //clear all from "temp_config" except for "redcap_config.js"
         $model_temp_path    = __DIR__ . '/temp_config/*';
