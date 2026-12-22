@@ -365,10 +365,11 @@ RCForm = {
                 }
 
             }
-            var data = {"type" : "saveRecord", "fields" : fields};
+            var data = {"type" : "saveRecord", "fields" : fields, "aimi_csrf_token" : (typeof aimi_csrf_token !== 'undefined' ? aimi_csrf_token : '')};
 
             //do some spinny shit on the save button
             $("#saveRecord").addClass("loading");
+            $("#save_problem").remove();
             var action_url = $("#redcap_form").attr("action");
             $.ajax({
                 url : _this.actionurl,
@@ -389,6 +390,8 @@ RCForm = {
             }).fail(function (e) {
                 $("#saveRecord").removeClass("loading");
                 console.log("save failed", e);
+                $("<div id='save_problem' class='alert alert-danger mt-3' role='alert'></div>")
+                    .text((e.responseJSON && e.responseJSON.error) || "The record was not saved. Please try again.").insertAfter(btn_group);
             });
         });
 

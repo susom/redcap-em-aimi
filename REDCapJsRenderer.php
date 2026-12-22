@@ -36,7 +36,7 @@ class REDCapJsRenderer
 
         // $this->module->emDebug("save data", $fields);
 
-        $_Proj      = array_key_exists("project_id",$Proj) ? json_decode(json_encode($Proj),true) : new \Project();
+        $_Proj      = json_decode(json_encode($Proj), true);
         $project_id = $_Proj["project_id"];
         $pk         = $_Proj["table_pk"];
         $event_id   = $_Proj["firstEventId"];
@@ -71,12 +71,16 @@ class REDCapJsRenderer
             $record = $this->getNextRecordId($project_id);
             $saveFields["record_id"] = $record;
             $this->postBackStanford($saveFields);
+            $group = $this->module->currentUserGroup();
+            if ($group !== '') {
+                $saveFields["redcap_data_access_group"] = $group;
+            }
         }
         $saveData = array(
             $saveFields
         );
         $result = \REDCap::saveData($project_id,'json', json_encode($saveData), 'overwrite');
-        $result["record_id"] = $record;
+        $result["record_id"] = $saveFields["record_id"];
 
         return $result;
         // $hash = isset($data['hash']@$data['hash'];
@@ -140,7 +144,7 @@ class REDCapJsRenderer
     public function getValidFields($project_id, $event_id, $form_name) {
         // Get the project object
         global $Proj;
-        $_Proj          = array_key_exists("project_id",$Proj) ? json_decode(json_encode($Proj),true) : new \Project();
+        $_Proj          = json_decode(json_encode($Proj), true);
 
         // Let's assemble an array of valid fields for this form, starting with event_id:
         $valid_fields   = \REDCap::getValidFieldsByEvents($project_id, $event_id);
@@ -166,7 +170,7 @@ class REDCapJsRenderer
     public function getMetadata($hash) {
         global $Proj , $module;
 
-        $_Proj      = array_key_exists("project_id",$Proj) ? json_decode(json_encode($Proj),true) : new \Project();
+        $_Proj      = json_decode(json_encode($Proj), true);
         $project_id = $_Proj["project_id"];
         $project    = $_Proj["project"];
         $metadata   = $_Proj["metadata"];
@@ -175,7 +179,6 @@ class REDCapJsRenderer
         $event_id   = $_Proj["firstEventId"];
         $form_name          = $_Proj["firstForm"];
         $expected_fields    = $_Proj["numFields"];
-        $form_fields        = array_keys($_Proj["forms"][$first_form]["fields"]);
         $meta_fields        = array_keys($metadata);
 
         // $this->module->emDebug("project",$_Proj);

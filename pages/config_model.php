@@ -13,6 +13,7 @@ $new_list_items         = array("<option  disabled>Add a new model from reposito
 
 $active_model_name      = !empty($active_alias) ? $active_alias : "No Active Model Selected";
 $model_repo             = !empty($module->getProjectSetting("model_repo_endpoint")) ? $module->getProjectSetting("model_repo_endpoint") : $module->getDefaultRepo();
+$csrf_token             = (class_exists('\System') && method_exists('\System', 'getCsrfToken')) ? \System::getCsrfToken() : '';
 
 $loading_gif            = $module->getUrl("assets/images/loading.gif");
 if(isset($repo_model_names)) {
@@ -23,7 +24,9 @@ if(isset($repo_model_names)) {
             $ver_num        = str_replace("_"," ",$version["name"]);
             $model_name_ver = $model_name ." - ". $ver_num;
             $selected       = $active_alias == $model_name_ver ? "selected" : null;
-            array_push($new_list_items, "<option $selected data-modelnamever='$model_name_ver'  value='{$version['path']}'>". $model_name_ver ."</option>");
+            $esc_model_name_ver = htmlspecialchars((string)$model_name_ver, ENT_QUOTES, 'UTF-8');
+            $esc_path           = htmlspecialchars((string)$version['path'], ENT_QUOTES, 'UTF-8');
+            array_push($new_list_items, "<option $selected data-modelnamever='$esc_model_name_ver'  value='$esc_path'>". $esc_model_name_ver ."</option>");
         }
 }
 
@@ -133,7 +136,7 @@ label.collapsible:after {
         </div>
         <form class="row ">
             <input  id="path" type="hidden" >
-            <input  id="alias" type="hidden" value="<?=$active_alias?>">
+            <input  id="alias" type="hidden" value="<?=htmlspecialchars((string)$active_alias, ENT_QUOTES, 'UTF-8')?>">
             <div class="col-sm-12">
                 <h3 class="px-3 mb-1">Select a Pre-trained Model to use with this External Module</h3>
                 <p class="px-3 mb-3">
@@ -144,8 +147,8 @@ label.collapsible:after {
                     To choose a model, select one from the "Pre-Trained Models" dropdown below and click "Save Configuration & Make Active".  Only one model can be made active at a time for the project.
                 </p>
                 <p class="px-3 mb-3">
-                    <b>Current Model Repository</b>: <?=$model_repo?><br>
-                    <b>Current Active Model</b>: <?=$active_model_name?>
+                    <b>Current Model Repository</b>: <?=htmlspecialchars((string)$model_repo, ENT_QUOTES, 'UTF-8')?><br>
+                    <b>Current Active Model</b>: <?=htmlspecialchars((string)$active_model_name, ENT_QUOTES, 'UTF-8')?>
                 </p>
 
                 <div class="grid-x grid-padding-x well">
@@ -230,6 +233,7 @@ label.collapsible:after {
 <!-- Compressed JavaScript -->
 <script src="https://cdn.jsdelivr.net/npm/foundation-sites@6.6.3/dist/js/foundation.min.js" integrity="sha256-pRF3zifJRA9jXGv++b06qwtSqX1byFQOLjqa2PTEb2o=" crossorigin="anonymous"></script>
 <script>
-    let src ="<?php echo $module->getUrl('endpoints/ajaxHandler.php'); ?>"
+    let src = <?= json_encode($module->getUrl('endpoints/ajaxHandler.php'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    var aimi_csrf_token = <?= json_encode($csrf_token, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 </script>
 <script src="<?php echo $module->getUrl('assets/scripts/config_model.js'); ?>"></script>

@@ -62,7 +62,7 @@ async function loadModel() {
         //Adding session cache flag to avoid double reloading
         var session_cache_model = sessionStorage.getItem('session_cache_model');
         if(_alias && !session_cache_model){
-            applyActiveConfig(_alias, );
+            applyActiveConfig(_alias, null, 'loadActive');
             sessionStorage.setItem('session_cache_model', 1);
             return;
         }
@@ -468,6 +468,7 @@ function clearTempFiles(){
         method: 'POST',
         data: {
             "type": "clearTempFiles",
+            "aimi_csrf_token": (typeof aimi_csrf_token !== 'undefined' ? aimi_csrf_token : '')
         },
         dataType: 'json'
     }).done(function(data) {
