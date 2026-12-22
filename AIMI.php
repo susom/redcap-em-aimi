@@ -14,6 +14,7 @@ CONST MODEL_REPO_ENDPOINT = 'https://api.github.com/repos/susom/redcap-aimi-mode
 class AIMI extends \ExternalModules\AbstractExternalModule {
     const ALLOWED_RAW_REPO_PREFIX = 'https://raw.githubusercontent.com/susom/redcap-aimi-models/';
     const ALLOWED_GITHUB_REPO_PREFIX = 'https://github.com/susom/redcap-aimi-models/';
+    const CONFIG_CACHE_VERSION = 2;
     use emLoggerTrait;
 
     /** @var Client $client */
@@ -66,6 +67,28 @@ class AIMI extends \ExternalModules\AbstractExternalModule {
             return false;
         }
         return preg_match('/^[A-Za-z0-9._\-\/]+$/', $path) === 1;
+    }
+
+    public function hasVerifiedConfigCache($entry) {
+        if (!is_array($entry)) {
+            return false;
+        }
+        $version = $entry['cache_version'] ?? null;
+        if ((!is_int($version) && !(is_string($version) && ctype_digit($version))) || (int) $version < self::CONFIG_CACHE_VERSION) {
+            return false;
+        }
+        if (
+            empty($entry['config_js']) ||
+            !is_string($entry['config_js']) ||
+            empty($entry['config_js_sha256']) ||
+            !is_string($entry['config_js_sha256'])
+        ) {
+            return false;
+        }
+        if (preg_match('/^[a-f0-9]{64}$/', $entry['config_js_sha256']) !== 1) {
+            return false;
+        }
+        return hash_equals($entry['config_js_sha256'], hash('sha256', $entry['config_js']));
     }
 
     /**
@@ -380,9 +403,11 @@ class AIMI extends \ExternalModules\AbstractExternalModule {
                 $build[$alias]  = $config;
             }
 
-            $build[$alias]["shard_edocs"]   = array(); // array that specifies edoc IDs for already saved models
-            $build[$alias]["model_json"]    = null;
-            $build[$alias]["config_js"]     = null;
+            $build[$alias]["shard_edocs"]      = array(); // array that specifies edoc IDs for already saved models
+            $build[$alias]["model_json"]       = null;
+            $build[$alias]["config_js"]        = null;
+            $build[$alias]["config_js_sha256"] = null;
+            $build[$alias]["cache_version"]    = 0;
 
             $result = $this->setProjectSetting('aliases', $build); //Will overwrite existing aliases:
 
@@ -459,7 +484,7 @@ class AIMI extends \ExternalModules\AbstractExternalModule {
                 throw new \Exception("Disallowed model.json URL");
             }
 
-            if (!empty($existing_aliases[$active_alias]["shard_edocs"])) { //shard edocs should be present, and we have already downloaded them
+            if (!empty($existing_aliases[$active_alias]["shard_edocs"]) && $this->hasVerifiedConfigCache($existing_aliases[$active_alias])) { //shard edocs should be present and config_js verified
                 foreach($existing_aliases[$active_alias]["shard_edocs"] as $edoc_id) {
                     $doc_temp_path = $this->getTempShardPath($edoc_id);
                     array_push($temp_shard_paths, $doc_temp_path);
@@ -527,16 +552,24 @@ class AIMI extends \ExternalModules\AbstractExternalModule {
                 if (!is_array($decoded_model_json)) {
                     throw new \Exception("Invalid model.json payload");
                 }
-                if (!is_string($config_js) || $config_js === '' || strpos($config_js, 'config_data') === false) {
+                if (
+                    !is_string($config_js) ||
+                    $config_js === '' ||
+                    strpos($config_js, 'config_data') === false ||
+                    stripos($config_js, '</script') !== false ||
+                    stripos($config_js, '<?php') !== false
+                ) {
                     throw new \Exception("Invalid config.js payload");
                 }
 
                 $url_modeljson      = $this->getUrl("endpoints/passthrough.php?em_setting=model_json", true, true);
                 $config_js          = str_replace("model.json", $url_modeljson, $config_js);
 
-                $existing_aliases[$active_alias]["config_js"]   = $config_js;
-                $existing_aliases[$active_alias]["model_json"]  = $decoded_model_json;
-                $existing_aliases[$active_alias]["shard_edocs"] = $shard_edocids;
+                $existing_aliases[$active_alias]["config_js"]        = $config_js;
+                $existing_aliases[$active_alias]["config_js_sha256"] = hash('sha256', $config_js);
+                $existing_aliases[$active_alias]["cache_version"]    = self::CONFIG_CACHE_VERSION;
+                $existing_aliases[$active_alias]["model_json"]       = $decoded_model_json;
+                $existing_aliases[$active_alias]["shard_edocs"]      = $shard_edocids;
 
                 $result = $this->setProjectSetting('aliases', $existing_aliases);
             }

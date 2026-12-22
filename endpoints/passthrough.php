@@ -29,6 +29,10 @@ if ($em_setting && !$shard_name) {
             http_response_code(403);
             exit();
         }
+        if (!$module->hasVerifiedConfigCache($current)) {
+            http_response_code(403);
+            exit();
+        }
         if (
             !is_string($config_js) ||
             $config_js === '' ||
