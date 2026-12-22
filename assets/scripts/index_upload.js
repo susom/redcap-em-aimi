@@ -468,6 +468,7 @@ function clearTempFiles(){
         method: 'POST',
         data: {
             "type": "clearTempFiles",
+            "redcap_csrf_token": (typeof redcap_csrf_token !== 'undefined' ? redcap_csrf_token : '')
         },
         dataType: 'json'
     }).done(function(data) {

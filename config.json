@@ -91,7 +91,7 @@
             "key": "stanford_partner_token",
             "name": "<b>Unique Stanford Partner Token</b>",
             "required": false,
-            "type": "text"
+            "type": "password"
         },
         {
             "key": "enable-project-debug-logging",

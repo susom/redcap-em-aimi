@@ -365,7 +365,7 @@ RCForm = {
                 }
 
             }
-            var data = {"type" : "saveRecord", "fields" : fields};
+            var data = {"type" : "saveRecord", "fields" : fields, "redcap_csrf_token" : (typeof redcap_csrf_token !== 'undefined' ? redcap_csrf_token : '')};
 
             //do some spinny shit on the save button
             $("#saveRecord").addClass("loading");

@@ -14,7 +14,8 @@ $active_alias           = !empty($module->getProjectSetting("active_alias")) ? $
 $aliases                = !empty($module->getProjectSetting("aliases")) ? $module->getProjectSetting("aliases") : array();
 $alias_names            = array_keys($aliases);
 
-$current                = $aliases[$active_alias];
+$current                = isset($aliases[$active_alias]) && is_array($aliases[$active_alias]) ? $aliases[$active_alias] : array();
+$csrf_token             = (class_exists('\System') && method_exists('\System', 'getCsrfToken')) ? \System::getCsrfToken() : '';
 $current_info           = array_key_exists("info",$current) ? $current["info"] : array();
 $current_config_uri     = array_key_exists("url",$current) ? $current["url"] : null;
 $shard_paths            = array_key_exists("model_json",$current) ? $current["model_json"]["weightsManifest"][0]["paths"] : array();
@@ -63,16 +64,18 @@ foreach($js_sources as $js){
 }
 ?>
 <script>
-    var ajax_endpoint       = "<?=$ajax_endpoint?>";
+    var ajax_endpoint       = <?= json_encode($ajax_endpoint, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var redcap_csrf_token   = <?= json_encode($csrf_token, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
     //CURRENT MODEL DETAILS
-    var _alias              = "<?= $active_alias ?>";
+    var _alias              = <?= json_encode($active_alias, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
     //ACTIVATE NEW SAVED MODELS
     function applyActiveConfig(alias, loading){
         let payload = {
             'type'  : 'applyConfig',
-            'alias' : alias
+            'alias' : alias,
+            'redcap_csrf_token' : redcap_csrf_token
         };
 
         $.ajax({
@@ -274,8 +277,8 @@ foreach($js_sources as $js){
 <main>
     <div class="col-sm-11 my-3 row">
         <div class="col-sm-12 viewer_hd">
-            <h1><?=$UI_title?></h1>
-            <p><?=$UI_subtitle?></p>
+            <h1><?=htmlspecialchars((string)$UI_title, ENT_QUOTES, 'UTF-8')?></h1>
+            <p><?=htmlspecialchars((string)$UI_subtitle, ENT_QUOTES, 'UTF-8')?></p>
             <?php
             if(empty($alias_names)){
             ?>
@@ -309,8 +312,8 @@ foreach($js_sources as $js){
                     <div class="col-sm-6 model_details">
                         <h5>ML Model Details:</h5>
                         <ul>
-                        <li><b>Saved Model Configuration:</b> <?=$active_alias ?? "N/A" ?></li>
-                        <li><b>Model Path:</b> <span id="selected_config"><?=$selected_config?></span></li>
+                        <li><b>Saved Model Configuration:</b> <?=htmlspecialchars((string)($active_alias ?? "N/A"), ENT_QUOTES, 'UTF-8') ?></li>
+                        <li><b>Model Path:</b> <span id="selected_config"><?=htmlspecialchars((string)$selected_config, ENT_QUOTES, 'UTF-8')?></span></li>
                         </ul>
 
                         <h5>Explanations:</h5>
@@ -398,7 +401,7 @@ foreach($js_sources as $js){
     $(document).ready(function(){
         //pass info required to download project's survey metadata and build html
         // this puts the form into the DOM so must happen before the RCTF work
-        RCForm.init(<?=json_encode($rcjs_renderer_config);?>, $("#redcap_container"), '<?=$ajax_endpoint?>' );
+        RCForm.init(<?=json_encode($rcjs_renderer_config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);?>, $("#redcap_container"), <?=json_encode($ajax_endpoint, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)?> );
 
         //form inits disabled
         $('.select-xray').click(function() {
