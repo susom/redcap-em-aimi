@@ -65,7 +65,7 @@ foreach($js_sources as $js){
 ?>
 <script>
     var ajax_endpoint       = <?= json_encode($ajax_endpoint, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    var redcap_csrf_token   = <?= json_encode($csrf_token, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var aimi_csrf_token     = <?= json_encode($csrf_token, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
     //CURRENT MODEL DETAILS
     var _alias              = <?= json_encode($active_alias, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -75,7 +75,7 @@ foreach($js_sources as $js){
         let payload = {
             'type'  : 'applyConfig',
             'alias' : alias,
-            'redcap_csrf_token' : redcap_csrf_token
+            'aimi_csrf_token' : aimi_csrf_token
         };
 
         $.ajax({

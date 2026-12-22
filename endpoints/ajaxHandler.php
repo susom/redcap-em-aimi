@@ -38,12 +38,13 @@ if (!$is_super_user) {
     }
 }
 
-if (empty($_POST['redcap_csrf_token']) || !is_string($_POST['redcap_csrf_token'])) {
+$csrf_token = $_POST['aimi_csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+if (!is_string($csrf_token) || $csrf_token === '') {
     http_response_code(403);
     echo json_encode(['error' => 'Invalid CSRF token']);
     exit;
 }
-\System::forceCsrfTokenCheck($_POST['redcap_csrf_token']);
+\System::forceCsrfTokenCheck($csrf_token);
 
 $type = isset($_POST['type']) && is_string($_POST['type']) ? $_POST['type'] : '';
 

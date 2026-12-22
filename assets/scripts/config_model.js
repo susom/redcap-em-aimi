@@ -115,8 +115,8 @@ const AIMI = {
     },
 
     sendRequest: (payload, successCallback, failureCallback) => {
-        if (payload && typeof payload === 'object' && typeof redcap_csrf_token !== 'undefined') {
-            payload['redcap_csrf_token'] = redcap_csrf_token;
+        if (payload && typeof payload === 'object' && typeof aimi_csrf_token !== 'undefined') {
+            payload['aimi_csrf_token'] = aimi_csrf_token;
         }
         $.ajax({
             data: payload,

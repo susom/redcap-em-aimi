@@ -33,10 +33,16 @@ class AIMI extends \ExternalModules\AbstractExternalModule {
     }
 
     //Pass through to REDCapJsRenderer Class
-    public function getMetadata($something){
+    public function getMetadata($something = null){
+        if ($something === null) {
+            return parent::getMetadata();
+        }
         return $this->RCJS->getMetadata($something);
     }
-    public function saveData($data){
+    public function saveData($data = null, ...$args){
+        if (func_num_args() > 1) {
+            return parent::saveData($data, ...$args);
+        }
         return $this->RCJS->saveData($data);
     }
     public function getValidFields($project_id, $event_id, $form_name){
